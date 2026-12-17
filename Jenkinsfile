@@ -60,5 +60,50 @@ pipeline {
                 '''
             }
         }
+
+        stage('Update Helm Image Tag in Git') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'github-credentials',
+                    usernameVariable: 'GITHUB_USERNAME',
+                    passwordVariable: 'GITHUB_TOKEN'
+                )]) {
+                    sh '''
+                        set +x
+
+                        sed -i "s/^  tag:.*/  tag: \\"${IMAGE_TAG}\\"/" \
+                            helm/habit-tracker/values.yaml
+
+                        git add helm/habit-tracker/values.yaml
+
+                        if ! git diff --cached --quiet; then
+                            git -c user.name="Jenkins" \
+                                -c user.email="jenkins@localhost" \
+                                commit -m "Update Habit Tracker image to ${IMAGE_TAG}"
+
+                            ASKPASS=$(mktemp)
+                            trap 'rm -f "$ASKPASS"' EXIT
+
+                            cat > "$ASKPASS" <<'EOF'
+#!/bin/sh
+case "$1" in
+    *Username*) printf '%s\n' "$GITHUB_USERNAME" ;;
+    *Password*) printf '%s\n' "$GITHUB_TOKEN" ;;
+esac
+EOF
+
+                            chmod 700 "$ASKPASS"
+
+                            export GIT_ASKPASS="$ASKPASS"
+                            export GIT_TERMINAL_PROMPT=0
+
+                            git push origin HEAD:main
+                        else
+                            echo "Helm image tag has not changed."
+                        fi
+                    '''
+                }
+            }
+        }
     }
 }
