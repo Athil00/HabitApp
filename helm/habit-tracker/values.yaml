@@ -1,0 +1,11 @@
+replicaCount: 1
+
+image:
+  repository: 710280692093.dkr.ecr.ap-south-1.amazonaws.com/habit-tracker
+  tag: "4"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8080
