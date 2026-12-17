@@ -1,106 +1,312 @@
-# Habit Tracker
+# Habit Tracker – Java CI/CD and GitOps Deployment on Amazon EKS
 
-A self-contained Spring Boot REST API + dashboard for tracking daily/weekly habits and streaks.
-**No external database** — all data is held in memory (`ConcurrentHashMap`) for the life of the process.
+## Project Overview
 
-## Tech stack
-- Java 21 (or higher — LTS)
-- Spring Boot 3.3.4 (`spring-boot-starter-web`, `spring-boot-starter-validation`)
-- Maven (packaged as an executable jar)
-- Vanilla HTML/CSS/JS dashboard (served as a static resource, no frontend build step)
+Habit Tracker is a Java-based Spring Boot application that provides a REST API and web dashboard for managing daily and weekly habits.
 
-## Requirements
-- **JDK 21+** installed and set as `JAVA_HOME` (verify with `java -version`)
-- Maven 3.6+ (verify with `mvn -version`)
+This project demonstrates an automated CI/CD and GitOps deployment workflow using Jenkins, Maven, SonarQube, Docker, Amazon ECR, Helm, Argo CD, and Amazon EKS.
 
-## Build
+The application is containerized and deployed to Kubernetes using a Helm chart. Jenkins automates the continuous integration process, while Argo CD manages continuous deployment by monitoring the GitHub repository and synchronizing changes to the EKS cluster.
+
+**Note:** The application uses in-memory storage through `ConcurrentHashMap`. No external database is configured. Data is lost when the application process restarts, and separate replicas maintain separate in-memory data.
+
+## Technology Stack
+
+| Category | Technology |
+|---|---|
+| Programming Language | Java 21 |
+| Framework | Spring Boot 3.3.4 |
+| Build Tool | Apache Maven |
+| Application | REST API and HTML/CSS/JavaScript Dashboard |
+| CI/CD | Jenkins |
+| Code Quality | SonarQube |
+| Containerization | Docker |
+| Container Registry | Amazon ECR |
+| Orchestration | Amazon EKS |
+| Deployment Packaging | Helm |
+| GitOps Continuous Deployment | Argo CD |
+| Cloud Platform | Amazon Web Services (AWS) |
+| Version Control | Git and GitHub |
+| Monitoring | Kubernetes Metrics Server and Argo CD |
+
+## Project Architecture
+
+The project uses a GitOps-based CI/CD architecture.
+
+1. Developers push application source code to GitHub.
+2. Jenkins checks out the source code.
+3. Maven builds the application and runs verification tests.
+4. SonarQube performs static code analysis.
+5. Jenkins waits for the SonarQube Quality Gate result.
+6. Jenkins builds the Docker image.
+7. Jenkins pushes the versioned image to Amazon ECR.
+8. Jenkins updates the image tag in the Helm deployment configuration in GitHub.
+9. Argo CD detects the Git repository change.
+10. Argo CD synchronizes the updated Helm configuration with Amazon EKS.
+11. Kubernetes performs the application deployment and rolling update.
+
+## CI/CD Workflow
+
+### Continuous Integration – Jenkins
+
+Jenkins automates the following pipeline stages:
+
+- **Checkout:** Retrieves application source code from GitHub.
+- **Build and Test:** Executes Maven `clean verify`.
+- **SonarQube Analysis:** Performs static code analysis.
+- **Quality Gate:** Checks the SonarQube Quality Gate result and stops the pipeline if the gate fails.
+- **Docker Build:** Builds the application container image.
+- **Amazon ECR Push:** Authenticates using AWS IAM permissions and pushes the versioned image to Amazon ECR.
+- **GitOps Update:** Updates the image tag in the Helm `values.yaml` file and pushes the deployment configuration change to GitHub.
+
+Jenkins is responsible for CI and GitOps configuration updates. It does not directly deploy the application to Kubernetes using `kubectl`.
+
+### Code Quality – SonarQube
+
+SonarQube is integrated with Jenkins to analyze the Java application.
+
+The pipeline waits for the Quality Gate result before proceeding with Docker image creation and publishing.
+
+The SonarQube Quality Gate was successfully verified during the pipeline execution.
+
+### Containerization – Docker
+
+The application is packaged as a Docker image using a multi-stage Dockerfile.
+
+Security and container configuration include:
+
+- Java 21 runtime.
+- Separate build and runtime stages.
+- Minimal Java runtime image.
+- Non-root application user.
+- Application listening on port 8080.
+- `.dockerignore` to exclude unnecessary files from the build context.
+
+### Container Registry – Amazon ECR
+
+Amazon Elastic Container Registry stores the versioned Docker images.
+
+Repository:
+
+`habit-tracker`
+
+Image URI:
+
+`710280692093.dkr.ecr.ap-south-1.amazonaws.com/habit-tracker`
+
+Jenkins authenticates to ECR using the EC2 IAM role rather than hardcoded AWS credentials.
+
+## Continuous Deployment – Argo CD
+
+Argo CD implements GitOps-based continuous deployment.
+
+Configuration:
+
+- **Application:** `habit-tracker`
+- **Repository:** `https://github.com/Athil00/HabitApp.git`
+- **Branch:** `main`
+- **Helm Path:** `helm/habit-tracker`
+- **Destination:** Amazon EKS default namespace
+- **Synchronization:** Automatic
+
+Argo CD monitors the GitHub repository and automatically synchronizes changes to the Kubernetes cluster.
+
+Application health and synchronization status are monitored through the Argo CD dashboard.
+
+## Kubernetes Deployment – Amazon EKS
+
+The Habit Tracker application is deployed to an Amazon EKS cluster.
+
+### Deployment Configuration
+
+- **Cluster:** `habit-tracker-cluster`
+- **Namespace:** `default`
+- **Deployment:** `habit-tracker`
+- **Replicas:** 2
+- **Container Port:** 8080
+- **Service Type:** LoadBalancer
+- **Service Port:** 80
+
+### Helm Chart
+
+The Helm chart is maintained in:
+
+`helm/habit-tracker/`
+
+It includes:
+
+- `Chart.yaml` – Chart metadata.
+- `values.yaml` – Configurable deployment values.
+- `templates/deployment.yaml` – Kubernetes Deployment.
+- `templates/service.yaml` – Kubernetes Service.
+- `templates/configmap.yaml` – Application configuration.
+
+### Kubernetes Features
+
+- Two application replicas.
+- Rolling update deployment strategy.
+- Liveness and readiness probes.
+- CPU and memory requests and limits.
+- ConfigMap-based application configuration.
+- External application access through an AWS LoadBalancer.
+
+## Application Access
+
+The application is exposed through the AWS LoadBalancer Service.
+
+**Public Application URL:**
+
+http://a9efbe06a7a5347c0bdafaefbedc4043-270913121.ap-south-1.elb.amazonaws.com/
+
+The URL is associated with the current AWS LoadBalancer and is subject to change if the LoadBalancer is recreated.
+
+## Rollback and Recovery
+
+The project demonstrates GitOps-based rollback.
+
+The rollback procedure was performed by reverting the GitHub commit that updated the application image version.
+
+The workflow was:
+
+1. Identify the previous working application image.
+2. Revert the GitOps configuration change in GitHub.
+3. Push the rollback commit to the repository.
+4. Allow Argo CD to detect and synchronize the change.
+5. Verify that the Kubernetes Deployment uses the previous image version.
+6. Confirm that the application is Healthy and Synced in Argo CD.
+
+The rollback was successfully verified by confirming that Amazon EKS returned to image version `5`.
+
+## Monitoring and Logging
+
+Application and Kubernetes health are monitored using Kubernetes commands and the Argo CD dashboard.
+
+Monitoring activities include:
+
+- Pod readiness and running status.
+- Pod restart counts.
+- CPU utilization.
+- Memory utilization.
+- Application container logs.
+- Argo CD application health.
+- Git synchronization status.
+
+Example commands:
+
+Check Kubernetes pods:
+
+```bash
+kubectl get pods -n default
+```
+
+Check CPU and memory utilization:
+
+```bash
+kubectl top pods -n default
+```
+
+View application logs:
+
+```bash
+kubectl logs deployment/habit-tracker --tail=30
+```
+
+Check deployment status:
+
+```bash
+kubectl get deployment habit-tracker
+```
+
+Check Argo CD application status:
+
+```bash
+kubectl get applications -n argocd
+```
+
+## Security Practices
+
+The project follows these security practices:
+
+- Jenkins credentials are used for sensitive authentication.
+- AWS IAM roles provide access to Amazon ECR.
+- No AWS access keys or GitHub personal access tokens are hardcoded in the application source.
+- SonarQube authentication is managed through Jenkins credentials.
+- Docker containers run as a non-root user.
+- Kubernetes resource requests and limits are configured.
+
+## Repository Structure
+
+```text
+HabitApp/
+├── src/
+│   └── main/
+│       ├── java/
+│       └── resources/
+├── helm/
+│   └── habit-tracker/
+│       ├── Chart.yaml
+│       ├── values.yaml
+│       └── templates/
+│           ├── deployment.yaml
+│           ├── service.yaml
+│           └── configmap.yaml
+├── .dockerignore
+├── Dockerfile
+├── Jenkinsfile
+├── pom.xml
+└── README.md
+```
+
+## Running the Application Locally
+
+### Prerequisites
+
+- Java 21 or higher.
+- Apache Maven.
+- Git.
+
+### Clone the Repository
+
+```bash
+git clone https://github.com/Athil00/HabitApp.git
+cd HabitApp
+```
+
+### Build the Application
 
 ```bash
 mvn clean package
 ```
 
-This produces `target/habit-tracker.jar`.
-
-## Run
+### Run the Application
 
 ```bash
 java -jar target/habit-tracker.jar
 ```
 
-Then open **http://localhost:8080** in your browser for the dashboard, or call the API directly.
+Open the application in a browser:
 
-## REST API
+`http://localhost:8080`
 
-| Method | Endpoint                        | Description                          |
-|--------|----------------------------------|---------------------------------------|
-| GET    | `/api/habits`                    | List all habits                      |
-| GET    | `/api/habits/{id}`               | Get a single habit                   |
-| POST   | `/api/habits`                    | Create a habit                       |
-| PUT    | `/api/habits/{id}`               | Update a habit's name/description    |
-| DELETE | `/api/habits/{id}`               | Delete a habit                       |
-| PATCH  | `/api/habits/{id}/active`        | Activate/deactivate a habit          |
-| POST   | `/api/habits/{id}/complete`      | Mark habit complete for today (or `?date=YYYY-MM-DD`) |
-| DELETE | `/api/habits/{id}/complete`      | Unmark completion for a date         |
-| GET    | `/api/habits/{id}/stats`         | Streaks + last-7-day completion rate |
+## Project Outcome
 
-### Example: create a habit
+The project successfully demonstrates:
 
-```bash
-curl -X POST http://localhost:8080/api/habits \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Drink water","description":"8 glasses a day","frequency":"DAILY"}'
-```
+- Java Spring Boot application development.
+- Maven-based build and verification.
+- Jenkins continuous integration.
+- SonarQube code analysis and Quality Gate integration.
+- Docker image creation and Amazon ECR publishing.
+- Automated GitOps configuration updates.
+- Helm-based Kubernetes deployment.
+- Argo CD continuous deployment and synchronization.
+- Amazon EKS application hosting.
+- Kubernetes rolling updates and GitOps rollback.
+- Application logging and resource monitoring.
 
-### Example: mark it done today
+## GitHub Repository
 
-```bash
-curl -X POST http://localhost:8080/api/habits/1/complete
-```
+Source Code:
 
-## SonarQube code scan
+https://github.com/Athil00/HabitApp.git
 
-### Requirements
-- A running SonarQube server (Community Edition is fine) — locally via Docker is easiest, or use SonarCloud
-- Java 21+ (same JDK used to build the project)
-- Maven 3.6+
-- A Sonar authentication token (generate from the SonarQube UI: **My Account → Security → Generate Token**)
-- Network access from your machine to the SonarQube server (default port `9000`)
-
-### 1. Start a local SonarQube server (skip if you already have one, or are using SonarCloud)
-```bash
-docker run -d --name sonarqube -p 9000:9000 sonarqube:community
-```
-Wait ~1 minute, then open http://localhost:9000 (default login `admin` / `admin`, it'll prompt you to change the password). Generate a token as noted above.
-
-### 2. Run the scan via Maven (recommended — no separate scanner install needed)
-```bash
-mvn clean verify sonar:sonar \
-  -Dsonar.host.url=http://localhost:9000 \
-  -Dsonar.token=YOUR_GENERATED_TOKEN
-```
-- `clean verify` compiles, runs tests, and generates the JaCoCo coverage report the `pom.xml` is already configured to produce.
-- `sonar:sonar` (from the `sonar-maven-plugin` already added to `pom.xml`) runs the actual analysis and uploads results to the server.
-
-### 3. Alternative: standalone `sonar-scanner` CLI
-If you'd rather not use the Maven plugin, install the [SonarScanner CLI](https://docs.sonarsource.com/sonarqube/latest/analyzing-source-code/scanners/sonarscanner/), then from the project root:
-```bash
-mvn clean verify        # still needed, to produce target/classes + jacoco.xml
-sonar-scanner -Dsonar.token=YOUR_GENERATED_TOKEN
-```
-This picks up settings from `sonar-project.properties`, already included in the project.
-
-### 4. Using SonarCloud instead of a local server
-Replace `-Dsonar.host.url` with SonarCloud's URL and add your organization key:
-```bash
-mvn clean verify sonar:sonar \
-  -Dsonar.host.url=https://sonarcloud.io \
-  -Dsonar.organization=YOUR_ORG_KEY \
-  -Dsonar.token=YOUR_SONARCLOUD_TOKEN
-```
-
-### Where results show up
-After the scan finishes, open the SonarQube/SonarCloud dashboard for project key `habit-tracker` to see bugs, code smells, vulnerabilities, and test coverage (from JaCoCo).
-
-## Notes
-- Streaks (`currentStreak`, `longestStreak`) are recalculated automatically whenever a habit is marked/unmarked complete.
-- Because storage is in-memory, restarting the app clears all data. Swapping in a real database later just means replacing `HabitRepository` with a Spring Data JPA repository — the service/controller layers don't need to change.
